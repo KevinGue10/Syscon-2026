@@ -1,4 +1,4 @@
-const { fn, col } = require('sequelize');
+const { fn, col, Op } = require('sequelize');
 const {
   User,
   Registration,
@@ -14,7 +14,7 @@ const { PAPER_STATUSES, PARTICIPANT_TYPES, MEMBER_TYPES, PAYMENT_STATUSES, USER_
 const asyncHandler = require('../utils/asyncHandler');
 const { buildWorkbook } = require('../services/exportService');
 const { selectExportPayment } = require('../utils/paymentExport');
-const { cashPaymentWhere, approvedPaymentAccounting, approvedPaymentTotals } = require('../utils/paymentAccounting');
+const { cashPaymentWhere, approvedPaymentAccounting, approvedPaymentTotals, participantExportAmount } = require('../utils/paymentAccounting');
 const { calculateRegistrationTotals } = require('../services/pricingService');
 const { createAuditLog } = require('../services/auditService');
 const { setUserActiveStatus } = require('../services/userService');
@@ -167,6 +167,10 @@ const listUsers = asyncHandler(async (req, res) => {
     }
   }
 
+  const latestRate = users.length ? await DollarRate.findOne({
+    where: { effectiveDate: { [Op.lte]: new Date() } }, order: [['effectiveDate', 'DESC'], ['id', 'DESC']],
+  }) : null;
+
   return sendSuccess(res, {
     message: "Users retrieved successfully.",
     data: {
@@ -175,6 +179,9 @@ const listUsers = asyncHandler(async (req, res) => {
         latestPaymentStatus: latestPaymentStatusByUserId.get(user.id) || null,
         couponDiscountUsd: approvedPaymentAccounting(paymentsByUserId.get(user.id)).discountUsd,
         approvedPaymentTotals: approvedPaymentTotals(paymentsByUserId.get(user.id)),
+        exportAmount: participantExportAmount({ payments: paymentsByUserId.get(user.id),
+          registration: user.registrations?.[0] || user.toJSON().registrations?.[0],
+          referencePayment: selectExportPayment(paymentsByUserId.get(user.id) || []), exchangeRate: latestRate?.rate }),
         exportPayment: (() => {
           const payment = selectExportPayment(paymentsByUserId.get(user.id) || []);
           return payment ? {

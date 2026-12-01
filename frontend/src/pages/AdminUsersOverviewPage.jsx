@@ -337,7 +337,7 @@ function AdminUsersOverviewPage() {
             className="border border-slate-200"
             disabled={!filteredUsers.length}
             onClick={() => downloadCsv([
-              ['ID', 'Status', 'Payment status', 'Full name', 'Email', 'Country', 'City', 'Affiliation', 'Occupation', 'Gender', 'ID document', 'Phone', 'IEEE member', 'Membership', 'Attendance', 'Reference payment status', 'Total approved payments (USD)', 'Total approved payments (COP)', 'Reference payment IVA selected', 'Reference payment created at (UTC)', 'Coupon discount (USD) - not revenue', 'Approved monetary payments count', 'Approved payments missing COP amount'],
+              ['ID', 'Status', 'Payment status', 'Full name', 'Email', 'Country', 'City', 'Affiliation', 'Occupation', 'Gender', 'ID document', 'Phone', 'IEEE member', 'Membership', 'Attendance', 'Reference payment status', 'Payment amount (USD)', 'Payment amount (COP)', 'Reference payment IVA selected', 'Reference payment created at (UTC)', 'Coupon discount (USD) - not revenue', 'Approved monetary payments count', 'Approved payments missing COP amount', 'Amount basis', 'COP amount basis'],
               ...filteredUsers.map((user) => {
                 const registration = resolvePrimaryRegistration(user);
                 return [
@@ -351,13 +351,15 @@ function AdminUsersOverviewPage() {
                   registration?.membershipNumber || 'Not applicable',
                   translateAttendanceType(registration?.attendanceType),
                   resolveLatestPaymentStatusLabel(user.exportPayment?.status),
-                  user.approvedPaymentTotals?.amountUsd ?? '',
-                  user.approvedPaymentTotals?.amountCop ?? '',
+                  user.exportAmount?.amountUsd ?? '',
+                  user.exportAmount?.amountCop ?? '',
                   user.exportPayment?.includesTax == null ? '' : user.exportPayment.includesTax ? 'Yes' : 'No',
                   user.exportPayment?.createdAt ?? '',
                   user.couponDiscountUsd ?? 0,
                   user.approvedPaymentTotals?.count ?? '',
                   user.approvedPaymentTotals?.missingCopCount ?? '',
+                  user.exportAmount?.basis ?? '',
+                  user.exportAmount?.copBasis ?? '',
                 ];
               }),
             ], `syscon-participants-${new Date().toISOString().slice(0, 10)}.csv`)}

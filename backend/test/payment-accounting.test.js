@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const models = require('../src/models');
-const { approvedPaymentAccounting, cashPaymentWhere, approvedPaymentTotals } = require('../src/utils/paymentAccounting');
+const { approvedPaymentAccounting, cashPaymentWhere, approvedPaymentTotals, participantExportAmount } = require('../src/utils/paymentAccounting');
 
 test('USD 50 discount is not cash before or after USD 350 is received', () => {
   const coupon = { status: 'approved', provider: 'coupon', amountUsd: 50 };
@@ -9,6 +9,29 @@ test('USD 50 discount is not cash before or after USD 350 is received', () => {
   assert.deepEqual(approvedPaymentAccounting([coupon, payment]), { cashPaidUsd: 0, discountUsd: 50 });
   assert.deepEqual(approvedPaymentAccounting([coupon, { ...payment, status: 'approved' }]), { cashPaidUsd: 350, discountUsd: 50 });
   assert.deepEqual(approvedPaymentAccounting([{ ...coupon, provider: null, paymentMethod: 'coupon' }]), { cashPaidUsd: 0, discountUsd: 50 });
+});
+
+test('CSV uses approved totals first, otherwise outstanding balance with stored or estimated COP', () => {
+  const pending = { status: 'pending_payment', amountUsd: 350, amountCop: 1110447 };
+  const input = { payments: [], registration: { pendingAmount: 350 }, referencePayment: pending, exchangeRate: 4000 };
+  assert.equal(participantExportAmount(input).amountCop, 1110447);
+  const noPayment = participantExportAmount({ ...input, referencePayment: null });
+  assert.equal(noPayment.amountUsd, 350);
+  assert.equal(noPayment.amountCop, 1400000);
+  assert.match(noPayment.copBasis, /Estimated/);
+  assert.equal(participantExportAmount({ ...input, referencePayment: { ...pending, status: 'cancelled' } }).amountCop, 1400000);
+  assert.equal(participantExportAmount({ ...input, referencePayment: { ...pending, amountUsd: 100 } }).amountCop, 1400000);
+  assert.equal(participantExportAmount({ ...input, registration: { pendingAmount: 0 } }).amountUsd, 0);
+  assert.equal(participantExportAmount({ payments: [] }).amountUsd, null);
+  const approved = participantExportAmount({ ...input, payments: [
+    { status: 'approved', amountUsd: 1500, amountCop: 5438860 },
+    { status: 'approved', amountUsd: 350, amountCop: 1278286.5 },
+    { status: 'approved', provider: 'coupon', amountUsd: 50 },
+  ] });
+  assert.equal(approved.amountUsd, 1850);
+  assert.equal(approved.amountCop, 6717146.5);
+  assert.match(approved.basis, /Approved/);
+  assert.equal(participantExportAmount({ ...input, referencePayment: null, exchangeRate: null }).amountCop, null);
 });
 
 test('CSV and review totals sum approved payments at their stored exchange rates, excluding coupons and other states', async () => {

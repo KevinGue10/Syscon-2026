@@ -14,8 +14,9 @@ test('admin user list includes latest registration membership and attendance, ev
     delete require.cache[require.resolve('../src/controllers/adminController')];
   });
   const registration = {
-    id: 10, isIeeeMember: true, membershipNumber: '12345678', attendanceType: 'in_person',
+    id: 10, isIeeeMember: true, membershipNumber: '12345678', attendanceType: 'in_person', pendingAmount: 350,
   };
+  t.mock.method(models.DollarRate, 'findOne', async () => ({ rate: 4000 }));
   t.mock.method(models.User, 'findAll', async options => {
     const association = options.include.find(item => item.association === 'registrations');
     assert(association, 'The list must load registrations instead of defaulting IEEE membership to false');
@@ -38,6 +39,9 @@ test('admin user list includes latest registration membership and attendance, ev
   assert.equal(member.registrations[0].attendanceType, 'in_person');
   assert.equal(member.latestPaymentStatus, null);
   assert.deepEqual(unregistered.registrations, []);
+  assert.equal(member.exportAmount.amountUsd, 350);
+  assert.equal(member.exportAmount.amountCop, 1400000);
+  assert.equal(unregistered.exportAmount.amountUsd, null);
 
   const approved = { id: 1, status: 'approved', createdAt: '2026-11-01T12:00:00Z',
     amountUsd: 350, amountCop: 1100000, includesTax: true, registration: { userId: 6 } };
@@ -49,6 +53,8 @@ test('admin user list includes latest registration membership and attendance, ev
   assert.equal(response.data.users[0].latestPaymentStatus, 'approved');
   assert.equal(response.data.users[0].exportPayment.id, approved.id);
   assert.equal(response.data.users[0].exportPayment.amountUsd, 350);
+  assert.equal(response.data.users[0].exportAmount.amountUsd, 350);
+  assert.equal(response.data.users[0].exportAmount.amountCop, 1100000);
   assert.equal(response.data.users[0].exportPayment.includesTax, true);
   assert.equal(response.data.users[1].latestPaymentStatus, null);
   approved.includesTax = false;
@@ -62,6 +68,7 @@ test('admin user list includes latest registration membership and attendance, ev
   assert.equal(response.data.users[0].latestPaymentStatus, 'pending_payment');
   assert.equal(response.data.users[0].exportPayment.id, 108);
   assert.equal(response.data.users[0].couponDiscountUsd, 50);
+  assert.equal(response.data.users[0].exportAmount.amountUsd, 350);
   t.mock.method(models.Payment, 'findAll', async () => [
     { id: 139, status: 'approved', provider: 'cobru', amountUsd: '1500.00', amountCop: '5438860.00', registration: { userId: 6 } },
     { id: 138, status: 'approved', provider: 'cobru', amountUsd: '350.00', amountCop: '1278286.50', registration: { userId: 6 } },
@@ -69,5 +76,7 @@ test('admin user list includes latest registration membership and attendance, ev
   ]);
   await listUsers({ query: {} }, res, error => { throw error; });
   assert.deepEqual(response.data.users[0].approvedPaymentTotals, { amountUsd: 1850, amountCop: 6717146.5, count: 2, missingCopCount: 0 });
+  assert.equal(response.data.users[0].exportAmount.amountUsd, 1850);
+  assert.equal(response.data.users[0].exportAmount.amountCop, 6717146.5);
   assert.equal(response.data.users[0].couponDiscountUsd, 50);
 });
